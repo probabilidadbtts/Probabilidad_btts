@@ -1,78 +1,77 @@
-# src/exporter.py
+"""Formatting and non-destructive CSV export for prediction results."""
 from __future__ import annotations
 
 import csv
 import logging
+from pathlib import Path
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
 
 def print_table(results: List[Dict[str, Any]], min_pct: float) -> None:
-    """Imprime la tabla final de resultados con impacto de bajas."""
+    """Print the results table, including injury and value-betting details."""
     if not results:
-        print(f"\nNo hay partidos que cumplan el criterio (min {min_pct}%).\n")
+        print(f"\nNo hay partidos que cumplan el criterio (mín. {min_pct}%).\n")
         return
 
     headers = [
         "#", "Fecha UTC", "Local", "Visitante", "Hist%", "Pois%", "LSTM%",
-        "XGB%", "Cat%", "Ens%", "Ajust%", "Chg", "Bajas L/V",
-        "Odds", "Edge%", "EV", "Kelly",
+        "XGB%", "Cat%", "Ens%", "Ajust%", "Chg", "Bajas L/V", "Odds",
+        "Edge%", "EV", "Kelly",
     ]
-
     table = []
-    for idx, r in enumerate(results, 1):
-        ensemble = r.get("ensemble_pct", 0)
-        adjusted = r.get("adjusted_ensemble_pct", ensemble)
-        adjustment = "↓" if adjusted < ensemble else "="
+    for index, row in enumerate(results, 1):
+        ensemble = row.get("ensemble_pct", 0)
+        adjusted = row.get("adjusted_ensemble_pct", ensemble)
         table.append([
-            idx,
-            (r.get("utc_date") or "")[:16].replace("T", " "),
-            r.get("home_team", ""),
-            r.get("away_team", ""),
-            f"{r.get('prob_historical', 0):.1f}",
-            f"{r.get('prob_bivariate_poisson', 0):.1f}",
-            f"{r.get('prob_lstm_momentum', 0):.1f}",
-            f"{r.get('prob_xgboost', 0):.1f}",
-            f"{r.get('prob_catboost', 0):.1f}",
-            f"{ensemble:.1f}",
-            f"{adjusted:.1f}",
-            adjustment,
-            f"{r.get('injuries_home', 0)}/{r.get('injuries_away', 0)}",
-            r.get("odds_yes", ""),
-            f"{r.get('edge', 0) * 100:.1f}" if r.get("edge") else "",
-            r.get("ev", ""),
-            r.get("kelly_stake", ""),
+            index, (row.get("utc_date") or "")[:16].replace("T", " "),
+            row.get("home_team", ""), row.get("away_team", ""),
+            f"{row.get('prob_historical', 0):.1f}",
+            f"{row.get('prob_bivariate_poisson', 0):.1f}",
+            f"{row.get('prob_lstm_momentum', 0):.1f}",
+            f"{row.get('prob_xgboost', 0):.1f}",
+            f"{row.get('prob_catboost', 0):.1f}", f"{ensemble:.1f}",
+            f"{adjusted:.1f}", "↓" if adjusted < ensemble else "=",
+            f"{row.get('injuries_home', 0)}/{row.get('injuries_away', 0)}",
+            row.get("odds_yes", ""),
+            f"{row.get('edge', 0) * 100:.1f}" if row.get("edge") is not None else "",
+            row.get("ev", ""), row.get("kelly_stake", ""),
         ])
 
-    widths = [
-        max(len(str(x)) for x in [h] + [row[i] for row in table])
-        for i, h in enumerate(headers)
-    ]
-    fmt = "  ".join(f"{{:<{w}}}" for w in widths)
-    print()
-    print(fmt.format(*headers))
-    print(fmt.format(*["-" * w for w in widths]))
+    widths = [max(len(str(value)) for value in [header] + [row[i] for row in table])
+              for i, header in enumerate(headers)]
+    fmt = "  ".join(f"{{:<{width}}}" for width in widths)
+    print("\n" + fmt.format(*headers))
+    print(fmt.format(*["-" * width for width in widths]))
     for row in table:
-        print(fmt.format(*[str(c) for c in row]))
+        print(fmt.format(*[str(value) for value in row]))
     print()
 
 
 def export_csv(
     results: List[Dict[str, Any]], date_from: str, date_to: str
 ) -> str:
-    """Exporta resultados al CSV incluyendo datos de bajas y value."""
+    """Export all result fields without overwriting an earlier run's CSV."""
     if not results:
         logger.warning("No hay resultados para exportar a CSV.")
         return ""
 
-    filename = f"btts_{date_from}_to_{date_to}.csv"
-    fieldnames = list(results[0].keys())
+    base = Path(f"btts_{date_from}_to_{date_to}")
+    candidate = base.with_suffix(".csv")
+    suffix = 1
+    while candidate.exists():
+        candidate = base.with_name(f"{base.name}_{suffix:03d}").with_suffix(".csv")
+        suffix += 1
 
-    with open(filename, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(results)
-
-    logger.info("CSV exportado → %s", filename)
-    return filename
+    fieldnames = list(dict.fromkeys(key for result in results for key in result))
+    try:
+        with candidate.open("x", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=fieldnames, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(results)
+    except OSError:
+        logger.exception("No se pudo exportar CSV: %s", candidate)
+        raise
+    logger.info("CSV exportado → %s", candidate)
+    return str(candidate)
