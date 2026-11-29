@@ -1,47 +1,68 @@
-# .github/workflows/daily_btts.yml
 name: Daily BTTS Analysis
 
 on:
   schedule:
-    - cron: "0 6 * * *"   # 06:00 UTC diario
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       date_from:
-        description: "Fecha inicio (YYYY-MM-DD)"
+        description: "Fecha inicio (YYYY-MM-DD; vacío = hoy UTC)"
         required: false
         default: ""
+        type: string
       date_to:
-        description: "Fecha fin (YYYY-MM-DD)"
+        description: "Fecha fin (YYYY-MM-DD; vacío = fecha inicio)"
         required: false
         default: ""
+        type: string
       min_pct:
-        description: "Umbral mínimo ensemble"
+        description: "Umbral mínimo del ensemble (0-100)"
         required: false
         default: "80"
+        type: string
       top_n:
         description: "Máximo de resultados"
         required: false
         default: "20"
+        type: string
       min_edge:
-        description: "Edge mínimo (0 = modo umbral clásico)"
+        description: "Edge mínimo (0 desactiva el filtro; rango 0-1)"
         required: false
         default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-btts-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   predict:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 30
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Liquidar predicciones de días anteriores
+      - name: Ejecutar tests
+        run: pytest -q
+
+      - name: Liquidar predicciones pendientes
         env:
           THESTATS_API_KEY: ${{ secrets.THESTATS_API_KEY }}
           MAX_RPM: "1000"
@@ -52,25 +73,31 @@ jobs:
           THESTATS_API_KEY: ${{ secrets.THESTATS_API_KEY }}
           MAX_RPM: "1000"
           HISTORY_WORKERS: "20"
-          MIN_EDGE: ${{ github.event.inputs.min_edge || '0' }}
+          INPUT_DATE_FROM: ${{ inputs.date_from }}
+          INPUT_DATE_TO: ${{ inputs.date_to }}
+          INPUT_MIN_PCT: ${{ inputs.min_pct || '80' }}
+          INPUT_TOP_N: ${{ inputs.top_n || '20' }}
+          INPUT_MIN_EDGE: ${{ inputs.min_edge || '0' }}
         run: |
           python main.py \
-            --date-from "${{ github.event.inputs.date_from || '' }}" \
-            --date-to "${{ github.event.inputs.date_to || '' }}" \
-            --min-pct "${{ github.event.inputs.min_pct || '80' }}" \
-            --top-n "${{ github.event.inputs.top_n || '20' }}"
+            --date-from "$INPUT_DATE_FROM" \
+            --date-to "$INPUT_DATE_TO" \
+            --min-pct "$INPUT_MIN_PCT" \
+            --top-n "$INPUT_TOP_N" \
+            --min-edge "$INPUT_MIN_EDGE"
 
-      - name: Subir CSV del día
+      - name: Subir resultados CSV
         uses: actions/upload-artifact@v4
         with:
-          name: btts-results
+          name: btts-results-${{ github.run_id }}
           path: btts_*.csv
           retention-days: 14
+          if-no-files-found: ignore
 
-      - name: Subir log de predicciones (ROI tracker)
+      - name: Subir registro de predicciones
         uses: actions/upload-artifact@v4
         with:
-          name: predictions-log
+          name: predictions-log-${{ github.run_id }}
           path: predictions_log.jsonl
           retention-days: 90
           if-no-files-found: ignore
