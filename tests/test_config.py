@@ -12,6 +12,7 @@ def test_settings_defaults_use_today() -> None:
     assert settings.min_pct == 80.0
     assert settings.top_n == 20
     assert settings.log_level == "INFO"
+    assert settings.api_base_url == "https://api.thestatsapi.com/api"
 
 
 def test_settings_explicit_values_are_preserved() -> None:
