@@ -1,5 +1,4 @@
-# src/models/__init__.py
-"""Modelos BTTS disponibles."""
+"""Model exports for the BTTS prediction ensemble."""
 
 from .base import BaseBTTSModel
 from .bivariate_poisson import BivariatePoisson
@@ -10,9 +9,9 @@ from .xgboost_model import XGBoostBTTS
 
 __all__ = [
     "BaseBTTSModel",
-    "BivariatePoisson",
-    "CatBoostBTTS",
     "HistoricalBTTS",
+    "BivariatePoisson",
     "LSTMMomentum",
     "XGBoostBTTS",
+    "CatBoostBTTS",
 ]
