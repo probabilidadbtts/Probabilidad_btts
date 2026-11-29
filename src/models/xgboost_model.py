@@ -70,9 +70,11 @@ class XGBoostBTTS(BaseBTTSModel):
             rng = np.random.default_rng(42)
             base_rate = 0.55
             n_samples = 400
-            X = rng.normal(0, 1, (n_samples, FEATURES))
-            X[:, 0] += rng.normal(0, 15, n_samples)          # btts_rate
-            logits = 0.04 * (X[:, 0] - 55) + 0.3 * (X[:, 3] - X[:, 4])
+            X = rng.normal(0, 1, (n_samples, FEATURES * 2))
+            X[:, 0] += rng.normal(0, 15, n_samples)          # btts_rate local
+            X[:, 10] += rng.normal(0, 15, n_samples)         # btts_rate rival
+            logits = 0.04 * (X[:, 0] - 55) + 0.04 * (X[:, 10] - 55)
+            logits += 0.3 * (X[:, 3] - X[:, 4] + X[:, 13] - X[:, 14])
             prob = 1 / (1 + np.exp(-logits))
             y = (rng.random(n_samples) < np.clip(prob, 0.15, 0.85)).astype(int)
             y = np.where(rng.random(n_samples) < base_rate * 0.3, 1 - y, y)
@@ -96,12 +98,19 @@ class XGBoostBTTS(BaseBTTSModel):
 
         fh = _team_features(home_matches[: self.n])
         fa = _team_features(away_matches[: self.n])
-        x = np.array(fh + fa).reshape(1, -1)
+        x = np.array(fh + fa, dtype=np.float32).reshape(1, -1)
 
         if self._model is not None:
-            p = float(self._model.predict_proba(x)[0][1])
-        else:
-            # Fallback: regresión logística manual sobre los features clave
-            z = 0.04 * ((fh[0] + fa[0]) / 2 - 55) + 0.25 * (fh[3] + fa[3] - fh[4] - fa[4])
-            p = 1 / (1 + np.exp(-z))
+            expected = getattr(self._model, "n_features_in_", FEATURES * 2)
+            if x.shape[1] != expected:
+                logger = __import__("logging").getLogger(__name__)
+                logger.warning("XGBoost recibió %d features; se esperaban %d", x.shape[1], expected)
+                self._model = None
+            else:
+                p = float(self._model.predict_proba(x)[0][1])
+                return round(max(1.0, min(99.0, p * 100)), 2)
+
+        # Fallback robusto: 20 features de entrada, 10 por equipo.
+        z = 0.04 * ((fh[0] + fa[0]) / 2 - 55) + 0.25 * (fh[3] + fa[3] - fh[4] - fa[4])
+        p = 1 / (1 + np.exp(-z))
         return round(max(1.0, min(99.0, p * 100)), 2)
