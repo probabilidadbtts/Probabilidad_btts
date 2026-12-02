@@ -18,6 +18,8 @@ from .value_betting import extract_match_btts_odds, find_value_bet
 
 logger = logging.getLogger(__name__)
 
+HISTORY_MATCHES = 50
+
 
 def _weights(raw: Optional[str] = None) -> Dict[str, float]:
     source = raw if raw is not None else os.environ.get("MODEL_WEIGHTS", "")
@@ -45,11 +47,11 @@ class BTTSAnalyzer:
         self.injuries = InjuryImpactAnalyzer()
         self.weights = _weights()
         self.models = (
-            HistoricalBTTS(n=10),
-            BivariatePoisson(n=20),
-            LSTMMomentum(seq_len=8, epochs=35),
-            XGBoostBTTS(n=15),
-            CatBoostBTTS(n=15),
+            HistoricalBTTS(n=HISTORY_MATCHES),
+            BivariatePoisson(n=HISTORY_MATCHES),
+            LSTMMomentum(seq_len=HISTORY_MATCHES, epochs=35),
+            XGBoostBTTS(n=HISTORY_MATCHES),
+            CatBoostBTTS(n=HISTORY_MATCHES),
         )
 
     def _weighted_ensemble(self, scores: Mapping[str, float]) -> float:
@@ -77,7 +79,7 @@ class BTTSAnalyzer:
     def analyze(
         self,
         upcoming: Iterable[Mapping[str, Any]],
-        min_pct: float = 80.0,
+        min_pct: float = 65.0,
         top_n: int = 20,
         min_edge: Optional[float] = None,
         fetch_odds: bool = True,
@@ -94,7 +96,9 @@ class BTTSAnalyzer:
                 team = match.get(side) or {}
                 if isinstance(team, Mapping) and team.get("id"):
                     team_ids.append(team["id"])
-        team_cache = self.fetcher.get_teams_histories([str(value) for value in team_ids], n=30)
+        team_cache = self.fetcher.get_teams_histories(
+            [str(value) for value in team_ids], n=HISTORY_MATCHES
+        )
 
         results: List[Dict[str, Any]] = []
         for index, match in enumerate(matches, 1):
@@ -110,8 +114,8 @@ class BTTSAnalyzer:
 
             logger.info("[%d/%d] %s vs %s", index, len(matches), home.get("name", "?"), away.get("name", "?"))
             scores: Dict[str, float] = {}
-            home_history = team_cache.get(str(home_id), [])
-            away_history = team_cache.get(str(away_id), [])
+            home_history = team_cache.get(str(home_id), [])[:HISTORY_MATCHES]
+            away_history = team_cache.get(str(away_id), [])[:HISTORY_MATCHES]
             for model in self.models:
                 try:
                     scores[model.name] = float(model.predict(home_history, away_history))
@@ -172,3 +176,4 @@ class BTTSAnalyzer:
         sort_field = "edge" if min_edge is not None else "adjusted_ensemble_pct"
         results.sort(key=lambda row: float(row.get(sort_field, 0) or 0), reverse=True)
         return results[:top_n]
+

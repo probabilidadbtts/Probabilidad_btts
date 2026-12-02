@@ -15,7 +15,7 @@ class Settings:
 
     date_from: str
     date_to: str
-    min_pct: float = 80.0
+    min_pct: float = 65.0
     top_n: int = 20
     log_level: str = "INFO"
     min_edge: float = 0.0
@@ -40,7 +40,7 @@ class Settings:
         if date_from > date_to:
             raise ValueError(f"date_from ({date_from}) > date_to ({date_to})")
 
-        min_pct = _safe_float(setting("min_pct", "MIN_PCT", "80"), "min_pct")
+        min_pct = _safe_float(setting("min_pct", "MIN_PCT", "65"), "min_pct")
         if not 0 < min_pct <= 100:
             raise ValueError(f"min_pct debe estar en (0, 100], recibido: {min_pct}")
 
@@ -104,3 +104,4 @@ def _safe_int(raw: Any, name: str) -> int:
         return int(raw)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{name} no es un entero válido: {raw!r}") from exc
+

@@ -20,7 +20,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="BTTS Multi-Model Predictor – TheStatsAPI")
     parser.add_argument("--date-from", default=os.environ.get("DATE_FROM", ""))
     parser.add_argument("--date-to", default=os.environ.get("DATE_TO", ""))
-    parser.add_argument("--min-pct", type=float, default=float(os.environ.get("MIN_PCT", "80") or 80))
+    parser.add_argument("--min-pct", type=float, default=float(os.environ.get("MIN_PCT", "65") or 65))
     parser.add_argument("--top-n", type=int, default=int(os.environ.get("TOP_N", "20") or 20))
     parser.add_argument("--min-edge", type=float, default=float(os.environ.get("MIN_EDGE", "0") or 0))
     parser.add_argument("--bankroll", type=float, default=float(os.environ.get("BANKROLL", "100") or 100))
@@ -94,3 +94,4 @@ def cli(argv: Sequence[str] | None = None) -> int:
     finally:
         if client is not None:
             client.close()
+

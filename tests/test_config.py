@@ -13,7 +13,7 @@ def test_settings_defaults_use_today() -> None:
     settings = Settings.from_dict({})
     assert settings.date_from == datetime.now(timezone.utc).date().isoformat()
     assert settings.date_to == settings.date_from
-    assert settings.min_pct == 80.0
+    assert settings.min_pct == 65.0
     assert settings.top_n == 20
     assert settings.log_level == "INFO"
     assert settings.api_base_url == "https://api.thestatsapi.com/api"
